@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Georgia 2026 HDCL Viewer</title>
+    <!-- React and dependencies -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        const REGIONS = [
+            { id: 'Statewide_HDCL_2026', name: 'Statewide' },
+            { id: 'Atlanta_Region_HDCL_2026', name: 'Atlanta Region' },
+            { id: 'Central_Savannah_HDCL_2026', name: 'Central Savannah' },
+            { id: 'Coastal_Georgia_HDCL_2026', name: 'Coastal Georgia' },
+            { id: 'Georgia_Mountains_HDCL_2026', name: 'Georgia Mountains' },
+            { id: 'Heart_of_Georgia_2_HDCL_2026', name: 'Heart of Georgia' },
+            { id: 'Middle_Georgia_HDCL_2026', name: 'Middle Georgia' },
+            { id: 'Northeast_Geogia__HDCL_2026', name: 'Northeast Georgia' },
+            { id: 'Northwest_Georgia_HDCL_2026', name: 'Northwest Georgia' },
+            { id: 'River_Valley_2_HDCL_2026', name: 'River Valley' },
+            { id: 'Southern_Georgia_HDCL_2026', name: 'Southern Georgia' },
+            { id: 'Southwest_Georgia_HDCL_2026', name: 'Southwest Georgia' },
+            { id: 'Three Rivers_6_HDCL_2026', name: 'Three Rivers' },
+            { id: 'HDCL_Master_2026', name: 'Master Registry (All)' }
+        ];
+
+        const Icon = ({ name, size = 20, className = "" }) => {
+            useEffect(() => {
+                lucide.createIcons();
+            }, [name]);
+            return <i data-lucide={name} style={{ width: size, height: size }} className={className}></i>;
+        };
+
+        const MetricCard = ({ label, value, description, icon }) => (
+            <div className="metric-card">
+                <div className="metric-header">
+                    <Icon name={icon || 'activity'} size={18} className="metric-icon" />
+                    <span className="metric-label">{label}</span>
+                </div>
+                <div className="metric-value">{value || 'N/A'}</div>
+                <div className="metric-description">{description}</div>
+            </div>
+        );
+
+        const App = () => {
+            const [selectedRegion, setSelectedRegion] = useState(REGIONS[0].id);
+            const [data, setData] = useState(null);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState(null);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [selectedItem, setSelectedItem] = useState(null);
+
+            useEffect(() => {
+                const fetchData = async () => {
+                    setLoading(true);
+                    setError(null);
+                    try {
+                        // Use absolute path from server root for robustness
+                        const url = `/HDCL/json_output/${selectedRegion}.json`;
+                        console.log(`Fetching: ${url}`);
+                        
+                        const response = await fetch(url);
+                        if (!response.ok) {
+                            const errorText = `Status: ${response.status} ${response.statusText}`;
+                            throw new Error(`Failed to load ${selectedRegion} (${errorText})`);
+                        }
+                        const json = await response.json();
+                        setData(json);
+                        setSelectedItem(null);
+                    } catch (err) {
+                        console.error('Fetch error:', err);
+                        setError(err.message + ". Ensure you are running 'python3 viewer/serve.py' and not opening the HTML file directly.");
+                    } finally {
+                        setLoading(false);
+                    }
+                };
+                fetchData();
+            }, [selectedRegion]);
+
+            const filteredItems = useMemo(() => {
+                if (!data) return [];
+                return data.CFItems.filter(item => 
+                    item.fullStatement.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    item.humanCodingScheme.includes(searchTerm)
+                );
+            }, [data, searchTerm]);
+
+            if (error) return (
+                <div className="error-container">
+                    <Icon name="alert-circle" size={48} className="error-icon" />
+                    <h2>Error Loading Data</h2>
+                    <p>{error}</p>
+                    <button onClick={() => window.location.reload()}>Retry</button>
+                </div>
+            );
+
+            return (
+                <div className="app-container">
+                    <aside className="sidebar">
+                        <div className="sidebar-header">
+                            <Icon name="database" size={24} />
+                            <h1>HDCL 2026</h1>
+                        </div>
+                        <nav className="region-list">
+                            {REGIONS.map(region => (
+                                <button 
+                                    key={region.id}
+                                    className={`region-btn ${selectedRegion === region.id ? 'active' : ''}`}
+                                    onClick={() => setSelectedRegion(region.id)}
+                                >
+                                    {region.name}
+                                </button>
+                            ))}
+                        </nav>
+                    </aside>
+
+                    <main className="main-content">
+                        <header className="content-header">
+                            <div className="header-title">
+                                <h2>{data?.CFDocument?.title || 'Loading...'}</h2>
+                                <span className="item-count">
+                                    {loading ? '...' : `${filteredItems.length} Occupations Found`}
+                                </span>
+                            </div>
+                            <div className="search-container">
+                                <Icon name="search" size={18} className="search-icon" />
+                                <input 
+                                    type="text" 
+                                    placeholder="Search by title or SOC code..." 
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                />
+                            </div>
+                        </header>
+
+                        {loading ? (
+                            <div className="loader-container">
+                                <div className="loader"></div>
+                                <p>Processing CASE Registry...</p>
+                            </div>
+                        ) : (
+                            <div className="content-grid">
+                                <div className="table-wrapper">
+                                    <table className="career-table">
+                                        <thead>
+                                            <tr>
+                                                <th>SOC Code</th>
+                                                <th>Job Title</th>
+                                                <th>Annual Earnings</th>
+                                                <th>Growth %</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {filteredItems.map(item => (
+                                                <tr 
+                                                    key={item.identifier}
+                                                    className={selectedItem?.identifier === item.identifier ? 'selected' : ''}
+                                                    onClick={() => setSelectedItem(item)}
+                                                >
+                                                    <td className="soc-cell">{item.humanCodingScheme}</td>
+                                                    <td className="title-cell">{item.fullStatement}</td>
+                                                    <td className="wage-cell">
+                                                        ${Number(item.customFields.MEDIAN_ANNUAL_EARNINGS || 0).toLocaleString()}
+                                                    </td>
+                                                    <td className={`growth-cell ${Number(item.customFields.JOB_GROWTH_PCT_10YOY) > 0 ? 'pos' : 'neg'}`}>
+                                                        {item.customFields.JOB_GROWTH_PCT_10YOY}%
+                                                    </td>
+                                                    <td>
+                                                        <button className="view-btn">Details</button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                {selectedItem && (
+                                    <div className="details-panel">
+                                        <div className="panel-header">
+                                            <h3>Occupation Metrics</h3>
+                                            <button className="close-btn" onClick={() => setSelectedItem(null)}>
+                                                <Icon name="x" size={20} />
+                                            </button>
+                                        </div>
+                                        <div className="panel-body">
+                                            <div className="detail-title">
+                                                <h4>{selectedItem.fullStatement}</h4>
+                                                <code className="soc-tag">{selectedItem.humanCodingScheme}</code>
+                                            </div>
+
+                                            <div className="metrics-grid">
+                                                <MetricCard 
+                                                    label="Education" 
+                                                    value={selectedItem.customFields.TYPICAL_ENTRY_LVL_EDUCATION}
+                                                    description={data.CFDocument.customFields.columnDescriptions.TYPICAL_ENTRY_LVL_EDUCATION}
+                                                    icon="graduation-cap"
+                                                />
+                                                <MetricCard 
+                                                    label="Annual Openings" 
+                                                    value={selectedItem.customFields.AVG_ANNUAL_OPENINGS}
+                                                    description={data.CFDocument.customFields.columnDescriptions.AVG_ANNUAL_OPENINGS}
+                                                    icon="trending-up"
+                                                />
+                                                <MetricCard 
+                                                    label="Job Growth" 
+                                                    value={`+${selectedItem.customFields.JOB_GROWTH_NUM_10YOY}`}
+                                                    description={data.CFDocument.customFields.columnDescriptions.JOB_GROWTH_NUM_10YOY}
+                                                    icon="users"
+                                                />
+                                                <MetricCard 
+                                                    label="Tier 1 Status" 
+                                                    value={selectedItem.customFields.TIER1_HIGH_DEMAND_LIST_IND === 'Y' ? 'YES' : 'NO'}
+                                                    description={data.CFDocument.customFields.columnDescriptions.TIER1_HIGH_DEMAND_LIST_IND}
+                                                    icon="award"
+                                                />
+                                                <MetricCard 
+                                                    label="Avg Earnings" 
+                                                    value={`$${Number(selectedItem.customFields.AVG_ANNUAL_EARNINGS || 0).toLocaleString()}`}
+                                                    description={data.CFDocument.customFields.columnDescriptions.AVG_ANNUAL_EARNINGS}
+                                                    icon="dollar-sign"
+                                                />
+                                                <MetricCard 
+                                                    label="Category" 
+                                                    value={selectedItem.customFields.CATEGORY}
+                                                    description={data.CFDocument.customFields.columnDescriptions.CATEGORY}
+                                                    icon="briefcase"
+                                                />
+                                            </div>
+
+                                            <div className="all-metrics">
+                                                <h5>All Data Elements</h5>
+                                                <div className="raw-metrics">
+                                                    {Object.entries(selectedItem.customFields).map(([key, val]) => (
+                                                        <div key={key} className="raw-metric-row">
+                                                            <span className="rk">{key}</span>
+                                                            <span className="rv">{String(val)}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
